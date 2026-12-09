@@ -386,6 +386,11 @@
     .results-table { width: 100%; min-width: 700px; border-collapse: collapse; text-align: right; }
     .results-table th, .results-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
     .results-table th { color: var(--navy); background: #e8ecf5; font-size: .86rem; font-weight: 900; }
+    .results-sort-button { display: inline-flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+    .results-sort-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
+    .results-table th[aria-sort="none"] .results-sort-button::after { content: "↕"; color: var(--muted); }
+    .results-table th[aria-sort="ascending"] .results-sort-button::after { content: "↑"; }
+    .results-table th[aria-sort="descending"] .results-sort-button::after { content: "↓"; }
     .results-table td { color: #424a60; font-variant-numeric: tabular-nums; }
     .results-table tbody tr:last-child td { border-bottom: 0; }
     .results-table td:first-child { color: var(--navy); font-weight: 800; }
@@ -614,12 +619,12 @@
             <table class="results-table">
               <thead>
                 <tr>
-                  <th scope="col">מציג/ה</th>
-                  <th scope="col">הצבעות קהל</th>
-                  <th scope="col">ממוצע קהל</th>
-                  <th scope="col">הצבעות שופטים</th>
-                  <th scope="col">ממוצע שופטים</th>
-                  <th scope="col">ציון משוקלל</th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="0" type="button">מציג/ה</button></th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="1" type="button">הצבעות קהל</button></th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="2" type="button">ממוצע קהל</button></th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="3" type="button">הצבעות שופטים</button></th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="4" type="button">ממוצע שופטים</button></th>
+                  <th scope="col" aria-sort="none"><button class="results-sort-button" data-sort-column="5" type="button">ציון משוקלל</button></th>
                 </tr>
               </thead>
               <tbody id="results-body"></tbody>
@@ -670,6 +675,7 @@
     const resultsContent = document.getElementById("results-content");
     const resultsDescription = document.getElementById("results-description");
     const resultsBody = document.getElementById("results-body");
+    const resultsTableHead = document.querySelector(".results-table thead");
     const resultsStatus = document.getElementById("results-status");
     const refreshResultsButton = document.getElementById("refresh-results");
     const resetDialog = document.getElementById("reset-dialog");
@@ -681,6 +687,8 @@
     let currentIndex = 0;
     let selectedScore = null;
     let resultsAccessCode = null;
+    let resultsSortColumn = null;
+    let resultsSortDirection = "ascending";
 
     async function callSupabaseRpc(functionName, payload = {}) {
       const baseUrl = (supabaseConfig.url || "").replace(/\/$/, "");
@@ -785,6 +793,9 @@
           });
           resultsBody.append(row);
         });
+        if (resultsSortColumn !== null) {
+          sortResults(resultsSortColumn, resultsSortDirection);
+        }
         resultsStatus.textContent = results.length ? "התוצאות עודכנו." : "אין מציגים להצגה.";
         resultsAccessCode = code;
         return true;
@@ -799,6 +810,44 @@
         refreshResultsButton.disabled = false;
       }
     }
+
+    function sortResults(column, direction) {
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+      const sortedRows = Array.from(resultsBody.rows, (row, index) => ({ row, index }));
+      sortedRows.sort((a, b) => {
+        const aValue = a.row.cells[column].textContent.trim();
+        const bValue = b.row.cells[column].textContent.trim();
+        const aMissing = aValue === "—";
+        const bMissing = bValue === "—";
+        if (aMissing || bMissing) {
+          return aMissing === bMissing ? a.index - b.index : aMissing ? 1 : -1;
+        }
+
+        const comparison = column === 0
+          ? collator.compare(aValue, bValue)
+          : Number(aValue) - Number(bValue);
+        return (direction === "ascending" ? comparison : -comparison) || a.index - b.index;
+      });
+
+      sortedRows.forEach(({ row }) => resultsBody.append(row));
+      resultsTableHead.querySelectorAll("th").forEach((header, index) => {
+        header.setAttribute("aria-sort", index === column ? direction : "none");
+      });
+    }
+
+    resultsTableHead.addEventListener("click", (event) => {
+      const sortButton = event.target.closest(".results-sort-button");
+      if (!sortButton) {
+        return;
+      }
+
+      const column = Number(sortButton.dataset.sortColumn);
+      resultsSortDirection = resultsSortColumn === column && resultsSortDirection === "ascending"
+        ? "descending"
+        : "ascending";
+      resultsSortColumn = column;
+      sortResults(column, resultsSortDirection);
+    });
 
     resultsAccessForm.addEventListener("submit", async (event) => {
       event.preventDefault();
