@@ -16,7 +16,10 @@ insert into public.presenters (id, name, sort_order) values
   ('project-06', 'Roshdy Abu Alteef', 6),
   ('project-07', 'Alex Roif', 7),
   ('project-08', 'Oren Chaldkeas', 8),
-  ('project-09', 'Yulya Thizevski', 9)
+  ('project-09', 'Yulya Thizevski', 9),
+  ('project-10', 'Guy Geisler', 10),
+  ('project-11', 'Roye Yabkovitch', 11),
+  ('project-12', 'Karam Saadi', 12)
 on conflict (id) do update
 set name = excluded.name,
     sort_order = excluded.sort_order,
