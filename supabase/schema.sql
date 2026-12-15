@@ -13,7 +13,7 @@ insert into public.presenters (id, name, sort_order, active) values
   ('project-03', 'Yaniv Afingar', 3, true),
   ('project-04', 'Dor Yosef', 4, true),
   ('project-05', 'Elias Khoury', 5, true),
-  ('project-06', 'Roshdy Abu Alteef', 6, true),
+  ('project-06', 'Roshdy Abu Alteef', 6, false),
   ('project-07', 'Alex Roif', 7, true),
   ('project-08', 'Oren Chaldkeas', 8, true),
   ('project-09', 'Yulya Thizevski', 9, false),
