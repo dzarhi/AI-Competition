@@ -337,9 +337,10 @@
       transition: color .14s, background .14s, border-color .14s, transform .14s;
     }
 
-    .rating-button:hover { border-color: var(--blue); transform: translateY(-2px); }
+    .rating-button:hover:not(:disabled) { border-color: var(--blue); transform: translateY(-2px); }
     .rating-button[aria-pressed="true"] { border-color: var(--navy); color: var(--white); background: var(--navy); box-shadow: 0 4px 10px rgba(11,20,64,.2); }
     .rating-button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .rating-button:disabled { color: #777e8d; background: #e4e6eb; cursor: not-allowed; text-decoration: line-through; }
     .repeat-note { margin: 10px 0 0; color: var(--muted); font-size: .82rem; }
 
     .vote-actions {
@@ -489,7 +490,7 @@
     <div class="hero">
       <span class="eyebrow">הבחירה בידיים שלכם</span>
       <h1>נותנים במה לחדשנות</h1>
-      <p>מדרגים מציג/ה אחד/ת בכל פעם. כל ציון מותר לשימוש חוזר.</p>
+      <p>הציונים 8, 9 ו־10 ניתנים לשימוש פעם אחת כל אחד. ציונים 1–7 אפשר לתת שוב.</p>
       <div class="tool-logos" aria-label="כלי התחרות">
         <div class="tool-logo"><img src="VS CODE.png" alt=""><span>VS Code</span></div>
         <div class="tool-logo"><img class="copilot-logo" src="GitHub-Copilot-logo-1040x650.png" alt=""><span>GitHub Copilot</span></div>
@@ -567,7 +568,7 @@
           <p class="rating-title">מה הציון שלכם לפרויקט?</p>
           <div class="rating-ends"><span>1 · לשיפור</span><span>10 · מצוין</span></div>
           <div class="rating-grid" id="rating-grid" role="group" aria-label="בחירת ציון מ-1 עד 10"></div>
-          <p class="repeat-note">אפשר להשתמש באותו ציון גם לפרויקטים אחרים.</p>
+          <p class="repeat-note">לכל מצביע/ה: 8, 9 ו־10 פעם אחת כל אחד, בשני התפקידים יחד. בציונים 1–7 אפשר להשתמש שוב.</p>
           <p class="form-error" id="vote-error" role="alert" aria-live="polite"></p>
         </div>
 
@@ -930,16 +931,20 @@
       showEntryError("");
       try {
         const judgeCode = role === "judge" ? judgeCodeInput.value.trim() : "";
-        const previous = await callSupabaseRpc("get_my_votes", {
-          p_voter_name: name,
-          p_voter_role: role,
-          p_judge_code: judgeCode
-        });
+        const [previous, usedHighScores] = await Promise.all([
+          callSupabaseRpc("get_my_votes", {
+            p_voter_name: name,
+            p_voter_role: role,
+            p_judge_code: judgeCode
+          }),
+          callSupabaseRpc("get_used_high_scores", { p_voter_name: name })
+        ]);
         voter = {
           name,
           role,
           judgeCode,
-          votes: Object.fromEntries((previous || []).map((vote) => [vote.presenter_id, vote.score]))
+          votes: Object.fromEntries((previous || []).map((vote) => [vote.presenter_id, vote.score])),
+          usedHighScores: new Set(usedHighScores.map((vote) => vote.score))
         };
         currentIndex = projects.findIndex((project) => !voter.votes[project.id]);
         if (currentIndex < 0) {
@@ -977,7 +982,9 @@
         button.className = "rating-button";
         button.type = "button";
         button.textContent = String(score);
-        button.setAttribute("aria-label", `ציון ${score}`);
+        const alreadyUsed = score >= 8 && voter.usedHighScores.has(score);
+        button.disabled = alreadyUsed;
+        button.setAttribute("aria-label", alreadyUsed ? `ציון ${score} כבר ניתן` : `ציון ${score}`);
         button.setAttribute("aria-pressed", String(selectedScore === score));
         button.addEventListener("click", () => {
           selectedScore = score;
@@ -992,15 +999,19 @@
       }
 
       nextButton.disabled = selectedScore === null;
-      nextButton.textContent = currentIndex === projects.length - 1 ? "סיום ההצבעה ←" : "שמרו והמשיכו ←";
+      nextButton.textContent = projects.filter((candidate) => !voter.votes[candidate.id]).length === 1
+        ? "סיום ההצבעה ←"
+        : "שמרו והמשיכו ←";
     }
 
     nextButton.addEventListener("click", async () => {
       if (selectedScore === null) return;
       const project = projects[currentIndex];
       const voteError = document.getElementById("vote-error");
+      const scoreToSubmit = selectedScore;
       nextButton.disabled = true;
       nextButton.textContent = "שומר...";
+      ratingGrid.querySelectorAll(".rating-button").forEach((button) => { button.disabled = true; });
       voteError.textContent = "";
       try {
         await callSupabaseRpc("submit_vote", {
@@ -1008,20 +1019,33 @@
           p_voter_role: voter.role,
           p_judge_code: voter.judgeCode,
           p_presenter_id: project.id,
-          p_score: selectedScore
+          p_score: scoreToSubmit
         });
-        voter.votes[project.id] = selectedScore;
+        voter.votes[project.id] = scoreToSubmit;
+        if (scoreToSubmit >= 8) voter.usedHighScores.add(scoreToSubmit);
         selectedScore = null;
-        if (currentIndex < projects.length - 1) {
-          currentIndex += 1;
+        const nextIndex = projects.findIndex((candidate) => !voter.votes[candidate.id]);
+        if (nextIndex !== -1) {
+          currentIndex = nextIndex;
           renderProject();
           return;
         }
         showCompletion();
       } catch (error) {
-        voteError.textContent = error.message;
-        nextButton.disabled = false;
-        nextButton.textContent = currentIndex === projects.length - 1 ? "סיום ההצבעה ←" : "שמרו והמשיכו ←";
+        let message = error.message;
+        if (message === "This high score has already been used by this voter.") {
+          selectedScore = null;
+          message = "הציון הזה כבר ניתן. יש לבחור ציון אחר.";
+          try {
+            const usedHighScores = await callSupabaseRpc("get_used_high_scores", { p_voter_name: voter.name });
+            voter.usedHighScores = new Set(usedHighScores.map((vote) => vote.score));
+          } catch (refreshError) {
+            console.error("Could not refresh used scores.", refreshError);
+            message += " לא ניתן לרענן את הציונים שנוצלו; מומלץ להיכנס מחדש.";
+          }
+        }
+        renderProject();
+        voteError.textContent = message;
       }
     });
 

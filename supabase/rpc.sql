@@ -62,6 +62,27 @@ begin
 end;
 $$;
 
+create or replace function public.get_used_high_scores(p_voter_name text)
+returns table (score smallint)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+  if p_voter_name is null or char_length(btrim(p_voter_name)) not between 1 and 80 then
+    raise exception using errcode = '22023', message = 'Invalid voter name.';
+  end if;
+
+  return query
+    select distinct v.score
+    from public.votes as v
+    where v.voter_name_key = lower(btrim(p_voter_name))
+      and v.score in (8, 9, 10)
+    order by v.score;
+end;
+$$;
+
 create or replace function public.submit_vote(
   p_voter_name text,
   p_voter_role text,
@@ -78,6 +99,7 @@ declare
   normalized_name text;
   presenter_row public.presenters%rowtype;
   inserted_id uuid;
+  violated_constraint text;
 begin
   if p_voter_role not in ('audience', 'judge') then
     raise exception using errcode = '22023', message = 'Invalid voter role.';
@@ -108,7 +130,13 @@ begin
   return inserted_id;
 exception
   when unique_violation then
-    raise exception using errcode = '23505', message = 'A vote for this presenter and voter already exists.';
+    get stacked diagnostics violated_constraint = constraint_name;
+    if violated_constraint = 'votes_one_high_score_per_voter' then
+      raise exception using errcode = '23505', message = 'This high score has already been used by this voter.';
+    elsif violated_constraint = 'votes_one_per_voter_role_presenter' then
+      raise exception using errcode = '23505', message = 'A vote for this presenter and voter already exists.';
+    end if;
+    raise;
 end;
 $$;
 
@@ -173,11 +201,13 @@ $$;
 
 revoke all on function public.list_presenters() from public, anon, authenticated;
 revoke all on function public.get_my_votes(text, text, text) from public, anon, authenticated;
+revoke all on function public.get_used_high_scores(text) from public, anon, authenticated;
 revoke all on function public.submit_vote(text, text, text, text, integer) from public, anon, authenticated;
 revoke all on function public.get_results(text) from public, anon, authenticated;
 
 grant execute on function public.list_presenters() to anon, authenticated;
 grant execute on function public.get_my_votes(text, text, text) to anon, authenticated;
+grant execute on function public.get_used_high_scores(text) to anon, authenticated;
 grant execute on function public.submit_vote(text, text, text, text, integer) to anon, authenticated;
 grant execute on function public.get_results(text) to anon, authenticated;
 

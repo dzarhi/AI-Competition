@@ -39,6 +39,10 @@ create table if not exists public.votes (
 create unique index if not exists votes_one_per_voter_role_presenter
   on public.votes (voter_role, voter_name_key, presenter_id);
 
+create unique index if not exists votes_one_high_score_per_voter
+  on public.votes (voter_name_key, score)
+  where score in (8, 9, 10);
+
 alter table public.presenters enable row level security;
 alter table public.votes enable row level security;
 
