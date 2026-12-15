@@ -7,23 +7,23 @@ create table if not exists public.presenters (
   active boolean not null default true
 );
 
-insert into public.presenters (id, name, sort_order) values
-  ('project-01', 'Roy yarhi', 1),
-  ('project-02', 'Victoria Elkind', 2),
-  ('project-03', 'Yaniv Afingar', 3),
-  ('project-04', 'Dor Yosef', 4),
-  ('project-05', 'Elias Khoury', 5),
-  ('project-06', 'Roshdy Abu Alteef', 6),
-  ('project-07', 'Alex Roif', 7),
-  ('project-08', 'Oren Chaldkeas', 8),
-  ('project-09', 'Yulya Thizevski', 9),
-  ('project-10', 'Guy Geisler', 10),
-  ('project-11', 'Roye Yabkovitch', 11),
-  ('project-12', 'Karam Saadi', 12)
+insert into public.presenters (id, name, sort_order, active) values
+  ('project-01', 'Roy yarhi', 1, true),
+  ('project-02', 'Victoria Elkind', 2, true),
+  ('project-03', 'Yaniv Afingar', 3, true),
+  ('project-04', 'Dor Yosef', 4, true),
+  ('project-05', 'Elias Khoury', 5, true),
+  ('project-06', 'Roshdy Abu Alteef', 6, true),
+  ('project-07', 'Alex Roif', 7, true),
+  ('project-08', 'Oren Chaldkeas', 8, true),
+  ('project-09', 'Yulya Thizevski', 9, false),
+  ('project-10', 'Guy Geisler', 10, true),
+  ('project-11', 'Roye Yabkovitch', 11, true),
+  ('project-12', 'Karam Saadi', 12, true)
 on conflict (id) do update
 set name = excluded.name,
     sort_order = excluded.sort_order,
-    active = true;
+    active = excluded.active;
 
 create table if not exists public.votes (
   id uuid primary key default gen_random_uuid(),
